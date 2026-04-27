@@ -30,7 +30,13 @@ def get_sync_meta_path(project_path: str | Path) -> Path:
 
 def encode_project_path(project_path: str | Path) -> str:
     path_str = str(Path(project_path).resolve())
-    result = path_str.replace("/", "-").replace("\\", "-").replace(":", "")
+
+    # Windows path with drive letter (e.g., D:\Workspace\...)
+    # Encode as: D--Workspace-... (colon->dash, backslash->dash, no leading dash)
+    if len(path_str) >= 2 and path_str[1] == ":":
+        return path_str.replace(":", "-").replace("\\", "-")
+
+    result = path_str.replace("/", "-")
     if not result.startswith("-"):
         result = "-" + result
     return result
