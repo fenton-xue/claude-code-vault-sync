@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .merge import merge_jsonl_files
-from .path_mapping import remap_cwd_in_jsonl, remap_directory_name, detect_path_scenario
+from .path_mapping import remap_cwd_in_jsonl, remap_directory_name, detect_path_scenario, set_cwd_in_jsonl
 from .storage import (
     backup_project_data,
     copy_session_from_sync,
@@ -100,8 +100,10 @@ def pull(project_path: str | Path, dry_run: bool = False,
         if local_sessions:
             backup_project_data(project_path)
 
+    sync_sessions_dir = get_sessions_dir(project_path)
+
+    # 若设备路径不同，先重映射消息中内嵌的旧路径引用
     if needs_remap and source_path:
-        sync_sessions_dir = get_sessions_dir(project_path)
         for jsonl_file in sync_sessions_dir.glob("*.jsonl"):
             remap_cwd_in_jsonl(jsonl_file, source_path, project_path_raw)
         for sub_dir in sync_sessions_dir.iterdir():
@@ -109,10 +111,18 @@ def pull(project_path: str | Path, dry_run: bool = False,
                 for jsonl_file in sub_dir.rglob("*.jsonl"):
                     remap_cwd_in_jsonl(jsonl_file, source_path, project_path_raw)
 
-        meta["project_paths"] = recorded_paths + [project_path]
-        meta["last_pull_path"] = project_path
-        meta["last_pull_time"] = datetime.now(timezone.utc).isoformat()
-        write_sync_meta(project_path, meta)
+    # 始终恢复被 push 清空的 cwd 为当前设备路径
+    for jsonl_file in sync_sessions_dir.glob("*.jsonl"):
+        set_cwd_in_jsonl(jsonl_file, project_path)
+    for sub_dir in sync_sessions_dir.iterdir():
+        if sub_dir.is_dir():
+            for jsonl_file in sub_dir.rglob("*.jsonl"):
+                set_cwd_in_jsonl(jsonl_file, project_path)
+
+    meta["project_paths"] = recorded_paths + [project_path]
+    meta["last_pull_path"] = project_path
+    meta["last_pull_time"] = datetime.now(timezone.utc).isoformat()
+    write_sync_meta(project_path, meta)
 
     claude_proj_dir = get_claude_project_dir(project_path)
     claude_proj_dir.mkdir(parents=True, exist_ok=True)

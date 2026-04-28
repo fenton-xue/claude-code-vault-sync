@@ -9,6 +9,28 @@ from .storage import (
 )
 
 
+def set_cwd_in_jsonl(file_path: str | Path, project_path: str) -> None:
+    """为 cwd 为空的记录填入当前项目路径（pull 时恢复设备路径）。"""
+    lines = read_jsonl(file_path)
+    new_lines = []
+    project_str = str(Path(project_path).resolve())
+
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            new_lines.append(line)
+            continue
+
+        cwd = obj.get("cwd", "")
+        if not cwd:
+            obj["cwd"] = project_str
+
+        new_lines.append(json.dumps(obj, ensure_ascii=False))
+
+    write_jsonl(file_path, new_lines)
+
+
 def _normalize(p: str | Path) -> str:
     return str(Path(p).resolve())
 

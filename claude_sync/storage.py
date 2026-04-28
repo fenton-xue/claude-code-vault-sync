@@ -123,6 +123,22 @@ def write_sync_meta(project_path: str | Path, meta: dict) -> None:
         json.dump(meta, f, indent=2, ensure_ascii=False)
 
 
+def strip_cwd_in_jsonl(file_path: str | Path) -> None:
+    """清空 JSONL 文件中每条记录的 cwd 字段，避免设备路径泄漏到 sync 目录。"""
+    lines = read_jsonl(file_path)
+    new_lines = []
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            new_lines.append(line)
+            continue
+        if "cwd" in obj:
+            obj["cwd"] = ""
+        new_lines.append(json.dumps(obj, ensure_ascii=False))
+    write_jsonl(file_path, new_lines)
+
+
 def copy_session_to_sync(project_path: str | Path, session_data: dict) -> None:
     sync_sessions_dir = get_sessions_dir(project_path)
     sync_sessions_dir.mkdir(parents=True, exist_ok=True)
@@ -133,6 +149,7 @@ def copy_session_to_sync(project_path: str | Path, session_data: dict) -> None:
         src = Path(jsonl_file)
         dst = sync_sessions_dir / src.name
         shutil.copy2(src, dst)
+        strip_cwd_in_jsonl(dst)
 
     if session_data["subagents"]:
         subagents_dst = sync_sessions_dir / session_id / "subagents"
@@ -142,6 +159,8 @@ def copy_session_to_sync(project_path: str | Path, session_data: dict) -> None:
             dst = subagents_dst / src.name
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+            if dst.suffix == ".jsonl":
+                strip_cwd_in_jsonl(dst)
 
 
 def copy_session_from_sync(project_path: str | Path, session_id: str,
